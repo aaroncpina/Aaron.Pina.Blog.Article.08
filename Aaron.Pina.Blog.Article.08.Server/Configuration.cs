@@ -29,7 +29,7 @@ public static class Configuration
                     if (string.IsNullOrEmpty(jti)) return;
                     var services = context.HttpContext.RequestServices;
                     var blacklist = services.GetRequiredService<IDistributedCache>();
-                    var val = await blacklist.GetStringAsync(jti);
+                    var val = await blacklist.GetStringAsync(RedisKeys.Blacklist(jti));
                     if (val != "revoked") return;
                     context.Fail("Token has been invalidated");
                     var logger = services.GetRequiredService<ILogger<Program>>();
@@ -64,7 +64,6 @@ public static class Configuration
         public static void Options(RedisCacheOptions options)
         {
             options.Configuration = "localhost:6379";
-            options.InstanceName = "redis-blacklist";
         }
     }
 }
