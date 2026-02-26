@@ -4,6 +4,7 @@ namespace Aaron.Pina.Blog.Article._08.Server;
 
 public class RsaKey
 {
+    public string Kid      { get; init; } = string.Empty;
     public byte[] Modulus  { get; init; } = [];
     public byte[] Exponent { get; init; } = [];
     public byte[] D        { get; init; } = [];
@@ -13,8 +14,9 @@ public class RsaKey
     public byte[] Dq       { get; init; } = [];
     public byte[] InverseQ { get; init; } = [];
 
-    public RsaKey(RSAParameters p)
+    public RsaKey(RSAParameters p, string kid)
     {
+        Kid      = kid;
         Modulus  = p.Modulus  ?? [];
         Exponent = p.Exponent ?? [];
         D        = p.D        ?? [];
@@ -27,19 +29,15 @@ public class RsaKey
 
     public RsaKey() { }
 
-    public RSAParameters ToRsaParameters() =>
-        new()
-        {
-            D = D, P = P, Q = Q, DP = Dp, DQ = Dq,
-            InverseQ = InverseQ,
-            Exponent = Exponent,
-            Modulus = Modulus
-        };
+    public RSAParameters ToRsaParameters() => new()
+    {
+        Modulus = Modulus, Exponent = Exponent, D = D, P = P, Q = Q,
+        DP = Dp, DQ = Dq, InverseQ = InverseQ
+    };
 
-    public RSAParameters ToPublicRsaParameters() =>
-        new()
-        {
-            Exponent = Exponent,
-            Modulus = Modulus
-        };
+    public RSAParameters ToPublicRsaParameters() => new()
+    {
+        Exponent = Exponent,
+        Modulus = Modulus
+    };
 }

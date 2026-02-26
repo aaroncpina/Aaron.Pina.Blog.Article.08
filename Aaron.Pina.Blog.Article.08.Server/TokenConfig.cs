@@ -2,6 +2,6 @@ namespace Aaron.Pina.Blog.Article._08.Server;
 
 public class TokenConfig
 {
-    public double AccessTokenLifetime  { get; init; } = 10.0;      // ten minutes
-    public double RefreshTokenLifetime { get; init; } = 262_980.0; // six months
+    public TimeSpan AccessTokenLifetime  { get; init; }
+    public TimeSpan RefreshTokenLifetime { get; init; }
 }

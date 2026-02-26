@@ -8,14 +8,14 @@ namespace Aaron.Pina.Blog.Article._08.Server;
 
 public static class TokenGenerator
 {
-    public static string GenerateToken(RsaSecurityKey rsaKey, Guid jti, Guid userId, string role, DateTime now, double expiresIn)
+    public static string GenerateToken(RsaSecurityKey rsaKey, Guid jti, Guid userId, string role, DateTime now, TimeSpan expiresIn)
     {
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             IssuedAt = now,
+            Expires = now.Add(expiresIn),
             Audience = "https://localhost",
             Issuer = "https://localhost:5001",
-            Expires = now.AddMinutes(expiresIn),
             Subject = new ClaimsIdentity([
                 new Claim("role", role),
                 new Claim("jti", jti.ToString()),

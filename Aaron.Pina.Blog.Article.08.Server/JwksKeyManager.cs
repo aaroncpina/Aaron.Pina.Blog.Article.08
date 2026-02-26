@@ -1,66 +1,66 @@
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Extensions.Options;
 using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Aaron.Pina.Blog.Article._08.Server;
 
-public class JwksKeyManager(IDistributedCache cache)
+public class JwksKeyManager(IDistributedCache cache, IOptionsSnapshot<JwksConfig> options)
 {
+    private readonly DistributedCacheEntryOptions _privateKeyOptions = new()
+        { AbsoluteExpirationRelativeToNow = options.Value.PrivateKeyLifetime };
+
+    private readonly DistributedCacheEntryOptions _publicKeyOptions = new()
+        { AbsoluteExpirationRelativeToNow = options.Value.PublicKeyLifetime };
+    
     public async Task<RsaSecurityKey> GetOrCreateSigningKeyAsync()
     {
-        var index = await GetKeyEntriesAsync();
-        if (index.Count <= 0) return await RotateKeyAsync();
-        var active = index.Last();
-        var key = await LoadKeyAsync(active.Kid, includePrivate: true);
-        if (key is not null) return key;
-        return await RotateKeyAsync();
+        var currentKid = await cache.GetStringAsync(RedisKeys.CurrentKid());
+        if (string.IsNullOrEmpty(currentKid)) return await RotateSigningKeyAsync();
+        var signingKey = await LoadKeyAsync(currentKid, true);
+        if (signingKey is not null) return signingKey;
+        return await RotateSigningKeyAsync();
     }
 
-    public async Task<RsaSecurityKey> RotateKeyAsync()
+    public async Task<RsaSecurityKey> RotateSigningKeyAsync()
     {
         using var rsa = RSA.Create(2048);
         var kid = Guid.CreateVersion7().ToString();
-        var privateParams = rsa.ExportParameters(true);
-        var json = JsonSerializer.Serialize(new RsaKey(privateParams));
-        await cache.SetStringAsync(RedisKeys.JwksKey(kid), json, new DistributedCacheEntryOptions
-        {
-            AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(90)
-        });
-        var entries = await GetKeyEntriesAsync();
-        entries.Add(new JwksKeyEntry(kid));
-        await SaveKeyEntriesAsync(entries);
-        return new RsaSecurityKey(privateParams) { KeyId = kid };
+        var fullParams = rsa.ExportParameters(true);
+        var publicParams = rsa.ExportParameters(false);
+        var fullKey = new RsaKey(fullParams, kid);
+        var publicKey = new RsaKey(publicParams, kid);
+        var privateJson = JsonSerializer.Serialize(fullKey);
+        var publicJson = JsonSerializer.Serialize(publicKey);
+        await cache.SetStringAsync(RedisKeys.PrivateKey(kid), privateJson, _privateKeyOptions);
+        await cache.SetStringAsync(RedisKeys.PublicKey(kid), publicJson, _publicKeyOptions);
+        await cache.SetStringAsync(RedisKeys.CurrentKid(), kid, _publicKeyOptions);
+        await AddKidToHistoryAsync(kid);
+        return new RsaSecurityKey(fullParams) { KeyId = kid };
     }
 
     public async Task<JsonWebKeySet> GetAllPublicKeysAsync()
     {
-        var entries = await GetKeyEntriesAsync();
+        var kids = await GetKeyHistoryAsync();
         var jwks = new JsonWebKeySet();
-        foreach (var entry in entries)
+        foreach (var kid in kids)
         {
-            var key = await LoadKeyAsync(entry.Kid, includePrivate: false);
+            var key = await LoadKeyAsync(kid, false);
             if (key is null) continue;
             var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(key);
             jwk.Alg = SecurityAlgorithms.RsaSha256;
-            jwk.Kid = entry.Kid;
             jwk.Use = "sig";
+            jwk.Kid = kid;
             jwks.Keys.Add(jwk);
         }
         return jwks;
     }
 
-    public async Task<RsaSecurityKey> GetSigningKeyWithKidAsync()
-    {
-        var key = await GetOrCreateSigningKeyAsync();
-        var entries = await GetKeyEntriesAsync();
-        key.KeyId = entries.Last().Kid;
-        return key;
-    }
-
     private async Task<RsaSecurityKey?> LoadKeyAsync(string kid, bool includePrivate)
     {
-        var json = await cache.GetStringAsync(RedisKeys.JwksKey(kid));
+        var keyName = includePrivate ? RedisKeys.PrivateKey(kid) : RedisKeys.PublicKey(kid);
+        var json = await cache.GetStringAsync(keyName);
         if (json is null) return null;
         var rsaKey = JsonSerializer.Deserialize<RsaKey>(json);
         if (rsaKey is null) return null;
@@ -68,17 +68,18 @@ public class JwksKeyManager(IDistributedCache cache)
         return new RsaSecurityKey(parameters) { KeyId = kid };
     }
 
-    private async Task<List<JwksKeyEntry>> GetKeyEntriesAsync()
+    private async Task<List<string>> GetKeyHistoryAsync()
     {
-        var json = await cache.GetStringAsync(RedisKeys.JwksKeyEntries());
-        if (json is null) return [];
-        return JsonSerializer.Deserialize<List<JwksKeyEntry>>(json) ?? [];
+        var json = await cache.GetStringAsync(RedisKeys.KeyHistory());
+        return json is null ? [] : JsonSerializer.Deserialize<List<string>>(json) ?? [];
     }
 
-    private async Task SaveKeyEntriesAsync(List<JwksKeyEntry> entries)
+    private async Task AddKidToHistoryAsync(string kid)
     {
-        var json = JsonSerializer.Serialize(entries);
-        await cache.SetStringAsync(RedisKeys.JwksKeyEntries(), json,
-            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(365) });
+        var history = await GetKeyHistoryAsync();
+        if (history.Contains(kid)) return;
+        history.Add(kid);
+        var json = JsonSerializer.Serialize(history);
+        await cache.SetStringAsync(RedisKeys.KeyHistory(), json, _publicKeyOptions);
     }
 }

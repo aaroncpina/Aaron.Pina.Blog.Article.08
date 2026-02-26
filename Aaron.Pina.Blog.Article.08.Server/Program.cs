@@ -4,7 +4,6 @@ using Aaron.Pina.Blog.Article._08.Shared.Requests;
 using Microsoft.Extensions.Caching.Distributed;
 using Aaron.Pina.Blog.Article._08.Shared;
 using Aaron.Pina.Blog.Article._08.Server;
-using Microsoft.IdentityModel.Tokens;
 using Microsoft.Extensions.Options;
 using System.Security.Claims;
 using System.Text.Json;
@@ -19,6 +18,7 @@ builder.Services.AddSingleton<JwksKeyManager>();
 builder.Services.AddScoped<TokenRepository>();
 builder.Services.AddScoped<UserRepository>();
 builder.Services.AddDbContext<ServerDbContext>(Configuration.DbContext.Options);
+builder.Services.Configure<JwksConfig>(builder.Configuration.GetSection(nameof(JwksConfig)));
 builder.Services.Configure<TokenConfig>(builder.Configuration.GetSection(nameof(TokenConfig)));
 
 var app = builder.Build();
@@ -79,14 +79,15 @@ app.MapGet("/token", async
         if (user is null) return Results.BadRequest("Invalid user id");
         var jti = Guid.NewGuid();
         var now = DateTime.UtcNow;
-        var signingKey = await keyManager.GetSigningKeyWithKidAsync();
+        var signingKey = await keyManager.GetOrCreateSigningKeyAsync();
         var refreshToken = TokenGenerator.GenerateRefreshToken();
         var accessToken = TokenGenerator.GenerateToken(
             signingKey, jti, userId, user.Role, now, config.Value.AccessTokenLifetime);
-        var response = new TokenResponse(jti, accessToken, refreshToken, config.Value.AccessTokenLifetime);
+        var response = new TokenResponse(
+            jti, accessToken, refreshToken, config.Value.AccessTokenLifetime.TotalMinutes);
         tokenRepo.SaveToken(new TokenEntity
         {
-            RefreshTokenExpiresAt = now.AddMinutes(config.Value.RefreshTokenLifetime),
+            RefreshTokenExpiresAt = now.Add(config.Value.RefreshTokenLifetime),
             RefreshToken = refreshToken,
             UserId = userId,
             CreatedAt = now
@@ -118,12 +119,13 @@ app.MapPost("/refresh", async
         if (user is null) return Results.BadRequest("Invalid user id");
         var jti = Guid.NewGuid();
         var now = DateTime.UtcNow;
-        var signingKey = await keyManager.GetSigningKeyWithKidAsync();
+        var signingKey = await keyManager.GetOrCreateSigningKeyAsync();
         var newRefreshToken = TokenGenerator.GenerateRefreshToken();
         var accessToken = TokenGenerator.GenerateToken(
             signingKey, jti, token.UserId, user.Role, now, config.Value.AccessTokenLifetime);
-        var response = new TokenResponse(jti, accessToken, newRefreshToken, config.Value.AccessTokenLifetime);
-        token.RefreshTokenExpiresAt = now.AddMinutes(config.Value.RefreshTokenLifetime);
+        var response = new TokenResponse(
+            jti, accessToken, newRefreshToken, config.Value.AccessTokenLifetime.TotalMinutes);
+        token.RefreshTokenExpiresAt = now.Add(config.Value.RefreshTokenLifetime);
         token.RefreshToken = newRefreshToken;
         tokenRepo.UpdateToken(token);
         return Results.Ok(response);
@@ -132,7 +134,7 @@ app.MapPost("/refresh", async
 
 app.MapPost("/rotate-key", async (JwksKeyManager keyManager) =>
     {
-        var key = await keyManager.RotateKeyAsync();
+        var key = await keyManager.RotateSigningKeyAsync();
         return Results.Ok(new { Kid = key.KeyId, Message = "Key rotated successfully" });
     })
    .RequireAuthorization("admin");
