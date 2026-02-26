@@ -6,5 +6,5 @@ public static class RedisKeys
     
     public static string Blacklist(string jti) => $"{Root}:blacklist:{jti}";
     public static string JwksKey(string kid)   => $"{Root}:jwks:keys:{kid}";
-    public static string JwksIndex()           => $"{Root}:jwks:key-index";
+    public static string JwksKeyEntries()      => $"{Root}:jwks:key-entries";
 }

@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace Aaron.Pina.Blog.Article._08.Server;
 
-public class RsaKeyData
+public class RsaKey
 {
     public byte[] Modulus  { get; init; } = [];
     public byte[] Exponent { get; init; } = [];
@@ -13,7 +13,7 @@ public class RsaKeyData
     public byte[] Dq       { get; init; } = [];
     public byte[] InverseQ { get; init; } = [];
 
-    public RsaKeyData(RSAParameters p)
+    public RsaKey(RSAParameters p)
     {
         Modulus  = p.Modulus  ?? [];
         Exponent = p.Exponent ?? [];
@@ -25,7 +25,7 @@ public class RsaKeyData
         InverseQ = p.InverseQ ?? [];
     }
 
-    public RsaKeyData() { }
+    public RsaKey() { }
 
     public RSAParameters ToRsaParameters() =>
         new()

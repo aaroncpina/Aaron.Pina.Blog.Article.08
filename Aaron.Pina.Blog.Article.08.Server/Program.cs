@@ -40,9 +40,7 @@ app.MapGet("/.well-known/openid-configuration", () => Results.Json(
 
 app.MapGet("/.well-known/jwks.json", async (JwksKeyManager keyManager) =>
     {
-        var keys = await keyManager.GetAllPublicKeysAsync();
-        var jwks = new JsonWebKeySet();
-        foreach (var key in keys) jwks.Keys.Add(key);
+        var jwks = await keyManager.GetAllPublicKeysAsync();
         return Results.Json(jwks);
     })
    .WithName("JWKS")
@@ -61,8 +59,8 @@ app.MapGet("/{role}/register", (UserRepository repo, string role) =>
     })
    .AllowAnonymous();
 
-app.MapGet("/token",
-    async (IOptionsSnapshot<TokenConfig> config,
+app.MapGet("/token", async
+    (IOptionsSnapshot<TokenConfig> config,
      JwksKeyManager keyManager,
      TokenRepository tokenRepo,
      UserRepository userRepo,
@@ -97,8 +95,8 @@ app.MapGet("/token",
     })
    .AllowAnonymous();
 
-app.MapPost("/refresh", 
-    async (IOptionsSnapshot<TokenConfig> config,
+app.MapPost("/refresh", async
+    (IOptionsSnapshot<TokenConfig> config,
      JwksKeyManager keyManager,
      TokenRepository tokenRepo,
      UserRepository userRepo,
@@ -135,7 +133,7 @@ app.MapPost("/refresh",
 app.MapPost("/rotate-key", async (JwksKeyManager keyManager) =>
     {
         var key = await keyManager.RotateKeyAsync();
-        return Results.Ok(new { kid = key.KeyId, message = "Key rotated successfully" });
+        return Results.Ok(new { Kid = key.KeyId, Message = "Key rotated successfully" });
     })
    .RequireAuthorization("admin");
 
@@ -144,10 +142,7 @@ app.MapPost("/blacklist", async (IDistributedCache blacklist, BlacklistRequest r
         var expires = DateTimeOffset.UtcNow.AddSeconds(request.AccessTokenExpiresIn);
         if (expires < DateTimeOffset.UtcNow) return Results.BadRequest("Token already expired");
         await blacklist.SetStringAsync(RedisKeys.Blacklist(request.Jti.ToString()), "revoked",
-            new DistributedCacheEntryOptions
-            {
-                AbsoluteExpiration = expires
-            });
+            new DistributedCacheEntryOptions { AbsoluteExpiration = expires });
         return Results.Ok();
     })
    .RequireAuthorization("admin");
