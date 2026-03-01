@@ -15,8 +15,9 @@ builder.Services.AddHostedService<TokenRefresherService>();
 builder.Services.AddTransient(Configuration.TokenServer.TokenRefreshHandlerFactory);
 
 foreach (var role in Roles.ValidRoles)
+foreach (var (name, port) in Api.Targets)
 {
-    builder.Services.AddHttpClient($"{role}-server-api", Configuration.TokenServer.HttpClientSettings)
+    builder.Services.AddHttpClient($"{role}-{name}-api", Configuration.TokenServer.HttpClientSettings(port))
                     .ConfigurePrimaryHttpMessageHandler(Configuration.TokenServer.HttpMessageHandlerSettings)
                     .AddHttpMessageHandler(Configuration.TokenServer.HttpMessageHandlerFor(role));
 }
@@ -45,7 +46,7 @@ app.MapGet("/{role}/login", async (IHttpClientFactory factory, TokenRepository r
 app.MapGet("/{role}/info", async (IHttpClientFactory factory, TokenRepository repository, string role) =>
 {
     if (!Roles.ValidRoles.Contains(role)) return Results.BadRequest("Invalid role");
-    using var client = factory.CreateClient($"{role}-server-api");
+    using var client = factory.CreateClient($"{role}-other-api");
     if (client.BaseAddress is null) return Results.BadRequest("Unable to get base address");
     var uriBuilder = new UriBuilder(client.BaseAddress) { Path = "user" };
     using var request = new HttpRequestMessage(HttpMethod.Get, uriBuilder.Uri);

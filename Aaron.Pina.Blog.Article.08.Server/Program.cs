@@ -149,15 +149,4 @@ app.MapPost("/blacklist", async (IDistributedCache blacklist, BlacklistRequest r
     })
    .RequireAuthorization("admin");
 
-app.MapGet("/user", (HttpContext context) =>
-    {
-        var role = context.User.FindFirstValue("role");
-        if (role is null) return Results.Unauthorized();
-        var sub = context.User.FindFirstValue("sub");
-        var parsed = Guid.TryParse(sub, out var userId); 
-        if (!parsed) return Results.Unauthorized();
-        return Results.Ok(new UserResponse(userId, role));
-    })
-   .RequireAuthorization();
-
 app.Run();
