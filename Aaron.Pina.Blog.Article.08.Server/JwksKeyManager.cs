@@ -27,17 +27,13 @@ public class JwksKeyManager(IDistributedCache cache, IOptionsSnapshot<JwksConfig
     {
         using var rsa = RSA.Create(2048);
         var kid = Guid.CreateVersion7().ToString();
-        var fullParams = rsa.ExportParameters(true);
-        var publicParams = rsa.ExportParameters(false);
-        var fullKey = new RsaKey(fullParams, kid);
-        var publicKey = new RsaKey(publicParams, kid);
-        var privateJson = JsonSerializer.Serialize(fullKey);
-        var publicJson = JsonSerializer.Serialize(publicKey);
+        var (publicJson, _) = SerialiseKey(rsa, kid, false);
+        var (privateJson, privateParameters) = SerialiseKey(rsa, kid, true);
         await cache.SetStringAsync(RedisKeys.PrivateKey(kid), privateJson, _privateKeyOptions);
         await cache.SetStringAsync(RedisKeys.PublicKey(kid), publicJson, _publicKeyOptions);
         await cache.SetStringAsync(RedisKeys.CurrentKid(), kid, _publicKeyOptions);
         await AddKidToHistoryAsync(kid);
-        return new RsaSecurityKey(fullParams) { KeyId = kid };
+        return new RsaSecurityKey(privateParameters) { KeyId = kid };
     }
 
     public async Task<JsonWebKeySet> GetAllPublicKeysAsync()
@@ -57,6 +53,14 @@ public class JwksKeyManager(IDistributedCache cache, IOptionsSnapshot<JwksConfig
         return jwks;
     }
 
+    private static (string, RSAParameters) SerialiseKey(RSA rsa, string kid, bool includePrivate)
+    {
+        var parameters = rsa.ExportParameters(includePrivate);
+        var key = new RsaKey(parameters, kid);
+        var json = JsonSerializer.Serialize(key);
+        return (json, parameters);
+    }
+    
     private async Task<RsaSecurityKey?> LoadKeyAsync(string kid, bool includePrivate)
     {
         var keyName = includePrivate ? RedisKeys.PrivateKey(kid) : RedisKeys.PublicKey(kid);
