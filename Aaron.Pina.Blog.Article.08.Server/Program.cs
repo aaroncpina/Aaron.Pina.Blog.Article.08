@@ -14,9 +14,9 @@ builder.Services.AddStackExchangeRedisCache(Configuration.RedisCache.Options);
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer(Configuration.JwtBearer.Options);
 builder.Services.AddAuthorization(Configuration.Authorisation.Options);
-builder.Services.AddSingleton<JwksKeyManager>();
 builder.Services.AddScoped<TokenRepository>();
 builder.Services.AddScoped<UserRepository>();
+builder.Services.AddScoped<JwksKeyManager>();
 builder.Services.AddDbContext<ServerDbContext>(Configuration.DbContext.Options);
 builder.Services.Configure<JwksConfig>(builder.Configuration.GetSection(nameof(JwksConfig)));
 builder.Services.Configure<TokenConfig>(builder.Configuration.GetSection(nameof(TokenConfig)));
