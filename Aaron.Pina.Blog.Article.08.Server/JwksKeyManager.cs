@@ -40,16 +40,22 @@ public class JwksKeyManager(IDistributedCache cache, IOptionsSnapshot<JwksConfig
     {
         var kids = await GetKeyHistoryAsync();
         var jwks = new JsonWebKeySet();
+        var dead = new List<string>();
         foreach (var kid in kids)
         {
             var key = await LoadKeyAsync(kid, false);
-            if (key is null) continue;
+            if (key is null)
+            {
+                dead.Add(kid);
+                continue;
+            }
             var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(key);
             jwk.Alg = SecurityAlgorithms.RsaSha256;
             jwk.Use = "sig";
             jwk.Kid = kid;
             jwks.Keys.Add(jwk);
         }
+        if (dead.Count > 0) await PruneDeadKidsAsync(kids, dead);
         return jwks;
     }
 
@@ -71,7 +77,7 @@ public class JwksKeyManager(IDistributedCache cache, IOptionsSnapshot<JwksConfig
         var parameters = includePrivate ? rsaKey.ToRsaParameters() : rsaKey.ToPublicRsaParameters();
         return new RsaSecurityKey(parameters) { KeyId = kid };
     }
-
+    
     private async Task<List<string>> GetKeyHistoryAsync()
     {
         var json = await cache.GetStringAsync(RedisKeys.KeyHistory());
@@ -83,6 +89,13 @@ public class JwksKeyManager(IDistributedCache cache, IOptionsSnapshot<JwksConfig
         var history = await GetKeyHistoryAsync();
         if (history.Contains(kid)) return;
         history.Add(kid);
+        var json = JsonSerializer.Serialize(history);
+        await cache.SetStringAsync(RedisKeys.KeyHistory(), json, _publicKeyOptions);
+    }
+
+    private async Task PruneDeadKidsAsync(List<string> kids, List<string> dead)
+    {
+        var history = kids.Except(dead).ToList();
         var json = JsonSerializer.Serialize(history);
         await cache.SetStringAsync(RedisKeys.KeyHistory(), json, _publicKeyOptions);
     }
