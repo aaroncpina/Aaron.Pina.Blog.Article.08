@@ -58,6 +58,18 @@ public class JwksKeyManager(IDistributedCache cache, IOptionsSnapshot<JwksConfig
         if (dead.Count > 0) await PruneDeadKidsAsync(kids, dead);
         return jwks;
     }
+    
+    public async Task RevokeKeyAsync(string kid)
+    {
+        await cache.RemoveAsync(RedisKeys.PrivateKey(kid));
+        await cache.RemoveAsync(RedisKeys.PublicKey(kid));
+        var history = await GetKeyHistoryAsync();
+        history.Remove(kid);
+        var json = JsonSerializer.Serialize(history);
+        await cache.SetStringAsync(RedisKeys.KeyHistory(), json, _publicKeyOptions);
+        var currentKid = await cache.GetStringAsync(RedisKeys.CurrentKid());
+        if (currentKid == kid) await cache.RemoveAsync(RedisKeys.CurrentKid());
+    }
 
     private static (string, RSAParameters) SerialiseKey(RSA rsa, string kid, bool includePrivate)
     {

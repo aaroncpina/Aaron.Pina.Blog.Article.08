@@ -139,6 +139,13 @@ app.MapPost("/rotate-key", async (JwksKeyManager keyManager) =>
     })
    .RequireAuthorization("admin");
 
+app.MapPost("/revoke-key/{kid}", async (JwksKeyManager keyManager, string kid) =>
+    {
+        await keyManager.RevokeKeyAsync(kid);
+        return Results.Ok(new { Message = $"Key {kid} has been revoked" });
+    })
+   .RequireAuthorization("admin");
+
 app.MapPost("/blacklist", async (IDistributedCache blacklist, BlacklistRequest request) =>
     {
         var expires = DateTimeOffset.UtcNow.AddSeconds(request.AccessTokenExpiresIn);
